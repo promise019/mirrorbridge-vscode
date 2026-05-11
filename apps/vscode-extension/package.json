@@ -1,0 +1,116 @@
+{
+  "name": "@mirrorbridge/vscode-extension",
+  "displayName": "MirrorBridge",
+  "description": "Real-time Android device streaming and control inside your IDE",
+  "version": "0.1.0",
+  "publisher": "mirrorbridge",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other",
+    "Debuggers",
+    "Visualization"
+  ],
+  "keywords": [
+    "android",
+    "device",
+    "streaming",
+    "mirror",
+    "screen"
+  ],
+  "activationEvents": [
+    "onCommand:mirrorbridge.openPanel"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "mirrorbridge.openPanel",
+        "title": "MirrorBridge: Open Device Panel",
+        "category": "MirrorBridge"
+      },
+      {
+        "command": "mirrorbridge.refreshDevices",
+        "title": "MirrorBridge: Refresh Device List",
+        "category": "MirrorBridge"
+      },
+      {
+        "command": "mirrorbridge.emergencyStop",
+        "title": "MirrorBridge: Emergency Stop (Kill All Sessions)",
+        "category": "MirrorBridge",
+        "icon": "$(stop)"
+      },
+      {
+        "command": "mirrorbridge.startSession",
+        "title": "MirrorBridge: Start Streaming Session",
+        "category": "MirrorBridge"
+      },
+      {
+        "command": "mirrorbridge.stopSession",
+        "title": "MirrorBridge: Stop Streaming Session",
+        "category": "MirrorBridge"
+      },
+      {
+        "command": "mirrorbridge.toggleControl",
+        "title": "MirrorBridge: Toggle Device Control",
+        "category": "MirrorBridge"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "mirrorbridge.emergencyStop",
+        "key": "ctrl+shift+alt+k",
+        "mac": "cmd+shift+alt+k"
+      },
+      {
+        "command": "mirrorbridge.openPanel",
+        "key": "ctrl+shift+m",
+        "mac": "cmd+shift+m"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "mirrorbridge",
+          "title": "MirrorBridge",
+          "icon": "$(device-mobile)"
+        }
+      ]
+    },
+    "views": {
+      "mirrorbridge": [
+        {
+          "type": "webview",
+          "id": "mirrorbridge.devicePanel",
+          "name": "Device Panel"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "esbuild ./src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --minify",
+    "dev": "esbuild ./src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
+    "clean": "rm -rf out",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src/",
+    "lint:fix": "eslint src/ --fix",
+    "package": "vsce package --no-dependencies",
+    "publish:vscode": "vsce publish --no-dependencies",
+    "publish:ovsx": "ovsx publish --no-dependencies"
+  },
+  "dependencies": {
+    "@mirrorbridge/types": "workspace:*",
+    "@mirrorbridge/device-protocol": "workspace:*",
+    "@mirrorbridge/execution-gateway": "workspace:*",
+    "@mirrorbridge/control-plane": "workspace:*",
+    "@mirrorbridge/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.95.0",
+    "@vscode/test-electron": "^2.4.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.0"
+  }
+}

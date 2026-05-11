@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./out",
+    "rootDir": "./src",
+    "lib": ["ES2024"],
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "references": [
+    { "path": "../../shared/types" },
+    { "path": "../../shared/schema" },
+    { "path": "../../core/device-protocol" },
+    { "path": "../../core/execution-gateway" },
+    { "path": "../../core/control-plane" }
+  ]
+}

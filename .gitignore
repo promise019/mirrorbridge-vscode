@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+out/
+build/
+*.vsix
+
+# Rust
+native/bridge-rust/target/
+native/adb-adapter/target/
+native/media-pipeline/target/
+
+# IDE
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Test coverage
+coverage/
+
+# Binaries
+infra/binaries/
+*.node
+*.dylib
+*.so
+*.dll
+
+# Temporary
+tmp/
+.tmp/

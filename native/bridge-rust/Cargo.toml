@@ -1,0 +1,23 @@
+[package]
+name = "mirrorbridge-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "MirrorBridge native bridge — async Tokio runtime with JSON-RPC stdio server"
+
+[dependencies]
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+uuid.workspace = true
+
+mirrorbridge-adb = { path = "../adb-adapter" }
+mirrorbridge-media = { path = "../media-pipeline" }
+
+[lints.rust]
+unsafe_code = "forbid"
