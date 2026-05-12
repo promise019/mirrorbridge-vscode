@@ -14,7 +14,7 @@ mod process_manager;
 use std::io::{self, BufRead, Write};
 use tokio::sync::mpsc;
 use tracing::{info, error, warn};
-use tracing_subscriber::{fmt, EnvFilter};
+use tracing_subscriber::EnvFilter;
 
 use crate::rpc::{RpcDispatcher, JsonRpcRequest, JsonRpcResponse};
 
@@ -43,8 +43,8 @@ async fn main() -> anyhow::Result<()> {
 
     // Spawn stdout writer task
     let writer_handle = tokio::spawn(async move {
-        let mut stdout = io::stdout().lock();
         while let Some(line) = rx.recv().await {
+            let mut stdout = io::stdout().lock();
             if let Err(e) = writeln!(stdout, "{}", line) {
                 error!(error = %e, "Failed to write to stdout");
                 break;

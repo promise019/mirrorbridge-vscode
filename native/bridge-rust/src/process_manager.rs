@@ -5,6 +5,8 @@
 // graceful shutdown. All child processes are tracked and cleaned up.
 // ============================================================================
 
+#![allow(dead_code)]
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::process::{Child, Command};

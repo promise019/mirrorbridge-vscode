@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use tokio::process::Command;
 use tokio::time::timeout;
-use tracing::{info, warn, error, instrument};
+use tracing::{info, instrument};
 
 const ADB_TIMEOUT_SECS: u64 = 10;
 
