@@ -101,11 +101,11 @@
     "publish:ovsx": "ovsx publish --no-dependencies"
   },
   "dependencies": {
-    "@mirrorbridge/types": "workspace:*",
-    "@mirrorbridge/device-protocol": "workspace:*",
-    "@mirrorbridge/execution-gateway": "workspace:*",
-    "@mirrorbridge/control-plane": "workspace:*",
-    "@mirrorbridge/schema": "workspace:*"
+    "@mirrorbridge/types": "*",
+    "@mirrorbridge/device-protocol": "*",
+    "@mirrorbridge/execution-gateway": "*",
+    "@mirrorbridge/control-plane": "*",
+    "@mirrorbridge/schema": "*"
   },
   "devDependencies": {
     "@types/vscode": "^1.95.0",

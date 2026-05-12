@@ -14,7 +14,7 @@
     "lint:fix": "eslint src/ --fix"
   },
   "dependencies": {
-    "@mirrorbridge/types": "workspace:*"
+    "@mirrorbridge/types": "*"
   },
   "devDependencies": {
     "typescript": "^5.7.0"

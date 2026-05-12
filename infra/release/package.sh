@@ -22,8 +22,8 @@ echo "╚═══════════════════════�
 echo ""
 echo "▸ Building TypeScript packages..."
 cd "$ROOT_DIR"
-pnpm install --frozen-lockfile
-pnpm build
+npm ci
+npm run build
 
 # ── Step 2: Build Rust (current platform) ──────────────────────────────
 echo ""

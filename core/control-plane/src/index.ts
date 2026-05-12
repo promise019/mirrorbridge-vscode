@@ -11,7 +11,6 @@ import type {
   SessionInfo,
   SessionState,
   TransportType,
-  DeviceCommand,
   ValidatedCommand,
   StreamEndpoint,
 } from '@mirrorbridge/types';

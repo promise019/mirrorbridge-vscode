@@ -99,7 +99,7 @@ export class WebRTCTransport implements StreamTransport {
       }
     };
 
-    this.peerConnection.ontrack = (event): void => {
+    this.peerConnection.ontrack = (_event): void => {
       this.emit({
         type: 'connected',
         sessionId: this.sessionId,
@@ -137,7 +137,7 @@ export class WebRTCTransport implements StreamTransport {
       try {
         if (sig['type'] === 'offer') {
           await this.peerConnection?.setRemoteDescription(
-            new RTCSessionDescription(sig as RTCSessionDescriptionInit),
+            new RTCSessionDescription(sig as unknown as RTCSessionDescriptionInit),
           );
           const answer = await this.peerConnection?.createAnswer();
           if (answer) {
@@ -149,7 +149,7 @@ export class WebRTCTransport implements StreamTransport {
           }
         } else if (sig['type'] === 'answer') {
           await this.peerConnection?.setRemoteDescription(
-            new RTCSessionDescription(sig as RTCSessionDescriptionInit),
+            new RTCSessionDescription(sig as unknown as RTCSessionDescriptionInit),
           );
         } else if (sig['type'] === 'candidate') {
           await this.peerConnection?.addIceCandidate(
@@ -210,8 +210,6 @@ export class WebSocketTransport implements StreamTransport {
   private readonly listeners: TransportEventListener[] = [];
   private socket: WebSocket | null = null;
   private readonly sessionId: string;
-  private reconnectAttempts = 0;
-  private readonly maxReconnectAttempts = 3;
 
   constructor(sessionId: string) {
     this.sessionId = sessionId;
@@ -243,7 +241,6 @@ export class WebSocketTransport implements StreamTransport {
 
         this.socket.onopen = (): void => {
           this.setState('connected');
-          this.reconnectAttempts = 0;
           this.emit({ type: 'connected', sessionId: this.sessionId });
           resolve();
         };

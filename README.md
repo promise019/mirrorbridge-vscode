@@ -1,8 +1,8 @@
 # MirrorBridge
 
-> Real-time Android device streaming + control platform for VS Code-compatible IDEs.
+> Real-time Android device Mirroring streaming + control platform for VS Code-compatible IDEs.
 
-[![Build](https://github.com/mirrorbridge/mirrorbridge/actions/workflows/build.yml/badge.svg)](https://github.com/mirrorbridge/mirrorbridge/actions)
+[![Build](https://github.com/promise019/mirrorbridge-vscode/actions/workflows/build.yml/badge.svg)](https://github.com/promise019/mirrorbridge-vscode/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-violet.svg)](https://opensource.org/licenses/MIT)
 
 ## Features
@@ -32,7 +32,7 @@ See [docs/architecture.md](docs/architecture.md) for full system design.
 ### Prerequisites
 
 - Node.js ≥ 20.0
-- pnpm ≥ 9.0
+- npm ≥ 10.0
 - Rust stable (with `cargo`)
 - Android SDK platform-tools (`adb`)
 
@@ -40,17 +40,17 @@ See [docs/architecture.md](docs/architecture.md) for full system design.
 
 ```bash
 # Install dependencies
-pnpm install
+npm install
 
 # Build everything
-pnpm build
+npm run build
 
 # Build native bridge
-pnpm build:rust
+npm run build:rust
 
 # Launch extension (VS Code)
 # Press F5 in the vscode-extension workspace
-pnpm dev:extension
+npm run dev:extension
 ```
 
 ### Project Structure

@@ -5,7 +5,7 @@
 // Captures touch/click events and forwards them as structured commands.
 // ============================================================================
 
-import React, { useRef, useCallback, useEffect, useState } from 'react';
+import React, { useRef, useCallback, useState } from 'react';
 import type { SessionInfo } from '@mirrorbridge/types';
 import type { WebViewMessage } from '@mirrorbridge/device-protocol';
 
@@ -21,7 +21,7 @@ export const StreamViewport: React.FC<StreamViewportProps> = ({
   sendMessage,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [canvasSize, setCanvasSize] = useState({ width: 360, height: 640 });
+  const [canvasSize] = useState({ width: 360, height: 640 });
 
   // ── Touch/Click Handler ─────────────────────────────────────────────
 
