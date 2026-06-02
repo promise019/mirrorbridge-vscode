@@ -175,7 +175,16 @@ export class ControlPlane {
 
     try {
       session.state = 'connecting';
-      const endpoint = await session.adapter.startStream(sessionId, session.transport);
+      this.emit({ type: 'session:started', session: this.toSessionInfo(session) });
+
+      // Add safety timeout (15s)
+      const streamPromise = session.adapter.startStream(sessionId, session.transport);
+      const timeoutPromise = new Promise<never>((_, reject) => 
+        setTimeout(() => reject(new Error('Streaming start timed out after 15s')), 15000)
+      );
+
+      const endpoint = await Promise.race([streamPromise, timeoutPromise]);
+      
       session.endpoint = endpoint;
       session.state = 'streaming';
 

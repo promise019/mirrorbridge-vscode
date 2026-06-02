@@ -1,0 +1,1 @@
+/home/codegreen/Projects/MirrorBridge/native/target/debug/libmirrorbridge_adb.rlib: /home/codegreen/Projects/MirrorBridge/native/adb-adapter/src/device.rs /home/codegreen/Projects/MirrorBridge/native/adb-adapter/src/lib.rs

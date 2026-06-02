@@ -1,0 +1,1 @@
+/home/codegreen/Projects/MirrorBridge/native/target/debug/libmirrorbridge_media.rlib: /home/codegreen/Projects/MirrorBridge/native/media-pipeline/src/lib.rs /home/codegreen/Projects/MirrorBridge/native/media-pipeline/src/ws_server.rs

@@ -12,6 +12,7 @@ import { WebViewBridge } from './webview-bridge';
 import { SessionManager } from './session-manager';
 import { ExecutionGateway } from '@mirrorbridge/execution-gateway';
 import { ControlPlane } from '@mirrorbridge/control-plane';
+import { NativeBridgeAdapterFactory } from './native-adapter';
 
 let bridgeManager: BridgeManager | null = null;
 let sessionManager: SessionManager | null = null;
@@ -19,15 +20,31 @@ let gateway: ExecutionGateway | null = null;
 let controlPlane: ControlPlane | null = null;
 let webviewBridge: WebViewBridge | null = null;
 
+// Catch global errors to help debugging activation failures
+process.on('uncaughtException', (err) => {
+  console.error('[MirrorBridge] Uncaught Exception:', err);
+  vscode.window.showErrorMessage(`MirrorBridge Fatal Error (Uncaught): ${err.message}`);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[MirrorBridge] Unhandled Rejection:', reason);
+  vscode.window.showErrorMessage(`MirrorBridge Fatal Error (Rejection): ${String(reason)}`);
+});
+
+
 export function activate(context: vscode.ExtensionContext): void {
-  console.info('[MirrorBridge] Extension activating...');
+  try {
+    console.info('[MirrorBridge] Extension activating...');
 
   // ── Initialize Core Systems ─────────────────────────────────────────
 
   gateway = new ExecutionGateway({ enableLogging: true });
   controlPlane = new ControlPlane();
   bridgeManager = new BridgeManager(context);
-  sessionManager = new SessionManager(gateway, controlPlane, bridgeManager);
+  sessionManager = new SessionManager(gateway, controlPlane);
+
+  // Register Native Adapter Factory
+  controlPlane.setAdapterFactory(new NativeBridgeAdapterFactory(bridgeManager));
 
   // Wire ExecutionGateway to ControlPlane
   gateway.setHandler({
@@ -176,7 +193,35 @@ export function activate(context: vscode.ExtensionContext): void {
     );
   });
 
-  console.info('[MirrorBridge] Extension activated');
+  // ── System Status Heartbeat ───────────────────────────────────────
+  let isStatusUpdating = false;
+  const statusInterval = setInterval(async () => {
+    if (webviewBridge && bridgeManager && !isStatusUpdating) {
+      isStatusUpdating = true;
+      try {
+        const status = await bridgeManager.getSystemStatus();
+        webviewBridge.postMessage({
+          type: 'SYSTEM_STATUS',
+          status,
+        });
+      } catch (err) {
+        console.warn('[MirrorBridge] Heartbeat failed:', String(err));
+      } finally {
+        isStatusUpdating = false;
+      }
+    }
+  }, 5000);
+
+  context.subscriptions.push(new vscode.Disposable(() => clearInterval(statusInterval)));
+
+    console.info('[MirrorBridge] Extension activated');
+  } catch (err) {
+    console.error('[MirrorBridge] Activation failed:', err);
+    vscode.window.showErrorMessage(
+      `MirrorBridge: Failed to activate extension. ${err instanceof Error ? err.message : String(err)}`,
+    );
+    throw err; // Re-throw to let VS Code know it failed
+  }
 }
 
 export function deactivate(): void {
@@ -221,6 +266,7 @@ function openDevicePanel(context: vscode.ExtensionContext): void {
     panel,
     context,
     gateway!,
+    controlPlane!,
     sessionManager!,
     bridgeManager!,
   );

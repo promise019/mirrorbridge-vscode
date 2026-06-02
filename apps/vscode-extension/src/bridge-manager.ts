@@ -9,11 +9,13 @@ import * as vscode from 'vscode';
 import { ChildProcess, spawn } from 'child_process';
 import * as path from 'path';
 import * as readline from 'readline';
+import * as fs from 'fs';
 import type {
   DeviceInfo,
   JsonRpcRequest,
   JsonRpcResponse,
   SystemStatus,
+  StreamEndpoint,
 } from '@mirrorbridge/types';
 
 const RESTART_DELAY_MS = 2000;
@@ -119,7 +121,7 @@ export class BridgeManager {
 
     if (this.process) {
       // Send shutdown command
-      this.sendRequest('system.shutdown', {}).catch(() => {});
+      this.sendRequest('system.shutdown', {}).catch(() => { });
 
       // Force kill after timeout
       const pid = this.process.pid;
@@ -160,6 +162,26 @@ export class BridgeManager {
     y: number,
   ): Promise<void> {
     const response = await this.sendRequest('input.tap', { deviceId, x, y });
+    if (response.error) {
+      throw new Error(response.error.message);
+    }
+  }
+  async startStream(
+    deviceId: string,
+    transport: 'websocket' | 'webrtc' = 'websocket',
+  ): Promise<StreamEndpoint> {
+    const response = await this.sendRequest('stream.start', {
+      deviceId,
+      transport,
+    });
+    if (response.error) {
+      throw new Error(response.error.message);
+    }
+    return response.result as StreamEndpoint;
+  }
+
+  async stopStream(sessionId: string): Promise<void> {
+    const response = await this.sendRequest('stream.stop', { sessionId });
     if (response.error) {
       throw new Error(response.error.message);
     }
@@ -213,7 +235,7 @@ export class BridgeManager {
   private async sendRequest(
     method: string,
     params: Record<string, unknown>,
-    timeoutMs: number = 10000,
+    timeoutMs: number = 30000,
   ): Promise<JsonRpcResponse> {
     if (!this.process?.stdin) {
       throw new Error('Bridge process not running');
@@ -256,7 +278,7 @@ export class BridgeManager {
   }
 
   private rejectAllPending(reason: string): void {
-    for (const [id, pending] of this.pending) {
+    for (const [_id, pending] of this.pending) {
       clearTimeout(pending.timer);
       pending.reject(new Error(reason));
     }
@@ -286,7 +308,6 @@ export class BridgeManager {
       '..',
       '..',
       'native',
-      'bridge-rust',
       'target',
       'release',
       binaryName,
@@ -297,16 +318,26 @@ export class BridgeManager {
       '..',
       '..',
       'native',
-      'bridge-rust',
       'target',
       'debug',
       binaryName,
     );
 
+    const workspacePath = path.join(
+      extensionPath,
+      '..',
+      '..',
+      'native',
+      'bridge-rust',
+      'target',
+      'release',
+      binaryName,
+    );
+
     // Try paths in order
-    for (const p of [bundledPath, devPath, debugPath]) {
+    for (const p of [bundledPath, devPath, debugPath, workspacePath]) {
       try {
-        require('fs').accessSync(p, require('fs').constants.X_OK);
+        fs.accessSync(p, fs.constants.X_OK);
         return p;
       } catch {
         continue;

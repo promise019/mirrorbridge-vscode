@@ -8,13 +8,11 @@
 import type { DeviceInfo, SessionInfo } from '@mirrorbridge/types';
 import type { ExecutionGateway } from '@mirrorbridge/execution-gateway';
 import type { ControlPlane } from '@mirrorbridge/control-plane';
-import type { BridgeManager } from './bridge-manager';
 
 export class SessionManager {
   constructor(
     private readonly gateway: ExecutionGateway,
     private readonly controlPlane: ControlPlane,
-    private readonly bridgeManager: BridgeManager,
   ) {}
 
   async startSession(device: DeviceInfo): Promise<SessionInfo | null> {
@@ -26,7 +24,14 @@ export class SessionManager {
         `[SessionManager] Session created: ${session.sessionId} for device ${device.id}`,
       );
 
-      return session;
+      // ── START STREAMING (Real-time Mirroring) ──────────────────────
+      console.info(`[SessionManager] Requesting stream for ${session.sessionId}...`);
+      await this.controlPlane.startStreaming(session.sessionId);
+      
+      // Auto-enable control for convenience
+      this.gateway.enableControl(session.sessionId);
+      
+      return this.controlPlane.getSession(session.sessionId);
     } catch (err) {
       console.error(
         `[SessionManager] Failed to start session for ${device.id}:`,

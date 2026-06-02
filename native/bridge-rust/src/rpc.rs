@@ -8,9 +8,10 @@
 use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
-use tracing::{info, warn, instrument};
+use tracing::{info, warn, error, instrument};
 
 use mirrorbridge_adb::DeviceManager;
+use mirrorbridge_media::WebSocketStreamServer;
 
 // ─── JSON-RPC Types ─────────────────────────────────────────────────────────
 
@@ -69,6 +70,7 @@ impl JsonRpcResponse {
 
 struct DispatcherState {
     device_manager: DeviceManager,
+    active_server: Option<WebSocketStreamServer>,
     active: bool,
 }
 
@@ -86,6 +88,7 @@ impl RpcDispatcher {
         Ok(Self {
             state: Arc::new(RwLock::new(DispatcherState {
                 device_manager,
+                active_server: None,
                 active: true,
             })),
         })
@@ -140,6 +143,9 @@ impl RpcDispatcher {
     pub async fn shutdown(&self) {
         let mut state = self.state.write().await;
         state.active = false;
+        if let Some(server) = state.active_server.take() {
+            server.shutdown().await;
+        }
         state.device_manager.shutdown().await;
         info!("RPC dispatcher shut down");
     }
@@ -147,8 +153,8 @@ impl RpcDispatcher {
     // ─── Handler Methods ────────────────────────────────────────────────
 
     async fn handle_device_list(&self, id: u64) -> JsonRpcResponse {
-        let state = self.state.read().await;
-        match state.device_manager.list_devices().await {
+        let device_manager = self.state.read().await.device_manager.clone();
+        match device_manager.list_devices().await {
             Ok(devices) => {
                 let json = serde_json::to_value(&devices)
                     .unwrap_or_else(|_| serde_json::json!([]));
@@ -170,8 +176,8 @@ impl RpcDispatcher {
             }
         };
 
-        let state = self.state.read().await;
-        match state.device_manager.get_device_info(&device_id).await {
+        let device_manager = self.state.read().await.device_manager.clone();
+        match device_manager.get_device_info(&device_id).await {
             Ok(info) => {
                 let json = serde_json::to_value(&info)
                     .unwrap_or_else(|_| serde_json::json!(null));
@@ -195,8 +201,8 @@ impl RpcDispatcher {
             None => return JsonRpcResponse::error(id, -32602, "Missing y coordinate".to_string()),
         };
 
-        let state = self.state.read().await;
-        match state.device_manager.input_tap(&device_id, x, y).await {
+        let device_manager = self.state.read().await.device_manager.clone();
+        match device_manager.input_tap(&device_id, x, y).await {
             Ok(()) => JsonRpcResponse::success(id, serde_json::json!({ "ok": true })),
             Err(e) => JsonRpcResponse::error(id, -32000, format!("Input error: {}", e)),
         }
@@ -213,9 +219,8 @@ impl RpcDispatcher {
         let y2 = params.get("y2").and_then(|v| v.as_f64()).unwrap_or(0.0) as u32;
         let duration_ms = params.get("durationMs").and_then(|v| v.as_u64()).unwrap_or(300);
 
-        let state = self.state.read().await;
-        match state
-            .device_manager
+        let device_manager = self.state.read().await.device_manager.clone();
+        match device_manager
             .input_swipe(&device_id, x1, y1, x2, y2, duration_ms as u32)
             .await
         {
@@ -234,8 +239,8 @@ impl RpcDispatcher {
             None => return JsonRpcResponse::error(id, -32602, "Missing keycode".to_string()),
         };
 
-        let state = self.state.read().await;
-        match state.device_manager.input_key(&device_id, keycode).await {
+        let device_manager = self.state.read().await.device_manager.clone();
+        match device_manager.input_key(&device_id, keycode).await {
             Ok(()) => JsonRpcResponse::success(id, serde_json::json!({ "ok": true })),
             Err(e) => JsonRpcResponse::error(id, -32000, format!("Input error: {}", e)),
         }
@@ -251,31 +256,102 @@ impl RpcDispatcher {
             None => return JsonRpcResponse::error(id, -32602, "Missing text".to_string()),
         };
 
-        let state = self.state.read().await;
-        match state.device_manager.input_text(&device_id, &text).await {
+        let device_manager = self.state.read().await.device_manager.clone();
+        match device_manager.input_text(&device_id, &text).await {
             Ok(()) => JsonRpcResponse::success(id, serde_json::json!({ "ok": true })),
             Err(e) => JsonRpcResponse::error(id, -32000, format!("Input error: {}", e)),
         }
     }
 
     async fn handle_stream_start(&self, id: u64, params: serde_json::Value) -> JsonRpcResponse {
-        let _device_id = match params.get("deviceId").and_then(|v| v.as_str()) {
+        let device_id = match params.get("deviceId").and_then(|v| v.as_str()) {
             Some(id) => id.to_string(),
             None => return JsonRpcResponse::error(id, -32602, "Missing deviceId".to_string()),
         };
-        let _transport = params
-            .get("transport")
-            .and_then(|v| v.as_str())
-            .unwrap_or("websocket");
 
-        // TODO: Integrate with media-pipeline for actual stream setup
+        let (server, url, addr) = {
+            let mut state = self.state.write().await;
+
+            // Stop existing server if any
+            if let Some(server) = state.active_server.take() {
+                server.shutdown().await;
+            }
+
+            let server = match WebSocketStreamServer::start().await {
+                Ok(s) => s,
+                Err(e) => {
+                    error!(error = %e, "Failed to start stream server");
+                    return JsonRpcResponse::error(id, -32001, format!("Stream server error: {}", e));
+                }
+            };
+            let url = server.url().await;
+            let addr = server.addr().await;
+
+            state.active_server = Some(server.clone());
+            (server, url, addr)
+        };
+
+        // Keep reference
+        let capture_server = server.clone();
+        let capture_adb = {
+            let state = self.state.read().await;
+            state.device_manager.clone()
+        };
+        let capture_device = device_id.clone();
+
+        // Spawn capture loop (PNG fallback)
+        tokio::spawn(async move {
+            info!(device = %capture_device, "Starting screenshot capture loop (Ironclad mode)");
+            let start_time = tokio::time::Instant::now();
+            
+            loop {
+                let client_count = capture_server.client_count().await;
+                
+                // Only capture if someone is watching
+                if client_count > 0 {
+                    let capture_fut = capture_adb.run_adb_device_raw(&capture_device, &["shell", "screencap", "-p"]);
+                    match tokio::time::timeout(tokio::time::Duration::from_secs(10), capture_fut).await {
+                        Ok(Ok(data)) => {
+                            if data.len() > 100 {
+                                let _ = capture_server.send_frame(data);
+                            }
+                        }
+                        Ok(Err(e)) => {
+                            error!(error = %e, "Capture error");
+                            break;
+                        }
+                        Err(_) => {
+                            warn!("ADB capture timed out — skipping frame");
+                        }
+                    }
+                }
+                
+                tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+                
+                // IRONCLAD EXIT LOGIC:
+                // 1. If we have a client, we NEVER exit.
+                // 2. If we have NO client:
+                //    - If we are in the first 60 seconds, we STAY ALIVE (waiting for connection).
+                //    - If we are past 60 seconds AND the server is inactive, we EXIT.
+                if client_count == 0 {
+                    let is_active = capture_server.is_active().await;
+                    let elapsed = start_time.elapsed().as_secs();
+                    
+                    if !is_active && elapsed > 60 {
+                        info!("Capture loop shutting down after 60s idle period");
+                        break;
+                    }
+                }
+            }
+        });
+
         JsonRpcResponse::success(
             id,
             serde_json::json!({
                 "type": "websocket",
-                "url": "ws://127.0.0.1:0",
-                "port": 0,
-                "status": "pending_implementation"
+                "url": url.replace("127.0.0.1", "localhost"),
+                "port": addr.port(),
+                "status": "streaming"
             }),
         )
     }
@@ -286,17 +362,21 @@ impl RpcDispatcher {
             None => return JsonRpcResponse::error(id, -32602, "Missing sessionId".to_string()),
         };
 
-        // TODO: Stop actual stream
-        JsonRpcResponse::success(id, serde_json::json!({ "ok": true }))
+        info!("Stopping stream via RPC");
+        let mut state = self.state.write().await;
+        if let Some(server) = state.active_server.take() {
+            server.shutdown().await;
+            JsonRpcResponse::success(id, serde_json::json!({ "ok": true, "stopped": true }))
+        } else {
+            JsonRpcResponse::success(id, serde_json::json!({ "ok": true, "stopped": false }))
+        }
     }
 
     async fn handle_system_status(&self, id: u64) -> JsonRpcResponse {
-        let state = self.state.read().await;
-        let device_count = state
-            .device_manager
-            .list_devices()
+        let device_manager = self.state.read().await.device_manager.clone();
+        let device_count = device_manager
+            .get_device_count()
             .await
-            .map(|d| d.len())
             .unwrap_or(0);
 
         JsonRpcResponse::success(

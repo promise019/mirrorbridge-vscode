@@ -126,6 +126,34 @@ export function useDeviceBridge(): DeviceBridgeState {
           );
           break;
 
+        case 'SESSION_STATE_CHANGED': {
+          const { session, error } = message as any;
+          setSessions((prev) => {
+            const exists = prev.find((s) => s.sessionId === session.sessionId);
+            if (exists) {
+              // PREVENT DOWNGRADE: If we are already streaming, don't go back to connecting
+              if (exists.state === 'streaming' && session.state === 'connecting') {
+                return prev;
+              }
+              return prev.map((s) => (s.sessionId === session.sessionId ? session : s));
+            }
+            return [...prev, session];
+          });
+          setActiveSession((prev) => {
+            if (!prev) return session;
+            if (prev.sessionId !== session.sessionId) return prev;
+            // PREVENT DOWNGRADE: If we are already streaming, don't go back to connecting
+            if (prev.state === 'streaming' && session.state === 'connecting') {
+              return prev;
+            }
+            return session;
+          });
+          if (error) {
+            setErrors((prev) => [...prev.slice(-9), error]);
+          }
+          break;
+        }
+
         case 'SYSTEM_STATUS':
           setSystemStatus(message.status);
           break;

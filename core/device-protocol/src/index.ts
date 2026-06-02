@@ -99,7 +99,9 @@ export type ExtensionMessage =
   | ExtensionErrorMessage
   | ExtensionWebRTCSignalMessage
   | ExtensionSystemStatusMessage
-  | ExtensionStreamDataMessage;
+  | ExtensionSystemStatusMessage
+  | ExtensionStreamDataMessage
+  | ExtensionSessionStateChangedMessage;
 
 export interface ExtensionDeviceListMessage {
   readonly type: 'DEVICE_LIST';
@@ -158,6 +160,12 @@ export interface ExtensionStreamDataMessage {
   readonly sessionId: string;
   readonly data: ArrayBuffer;
   readonly timestamp: number;
+}
+
+export interface ExtensionSessionStateChangedMessage {
+  readonly type: 'SESSION_STATE_CHANGED';
+  readonly session: SessionInfo;
+  readonly error?: string;
 }
 
 // ─── Type Guards ─────────────────────────────────────────────────────────────

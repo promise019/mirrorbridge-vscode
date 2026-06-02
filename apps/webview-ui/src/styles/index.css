@@ -179,8 +179,8 @@ body {
 /* ─── Device Panel (Left Sidebar) ────────────────────────────────────────── */
 
 .device-panel {
-  width: 220px;
-  min-width: 180px;
+  width: 180px;
+  min-width: 160px;
   background: var(--mb-bg-secondary);
   border-right: 1px solid var(--mb-border);
   display: flex;
@@ -311,14 +311,18 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--mb-bg-primary);
+  background: #000; /* True black for cinema feel */
   position: relative;
   overflow: hidden;
+  padding: var(--mb-space-lg);
 }
 
 .stream-viewport__canvas {
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
   border-radius: var(--mb-radius-lg);
   box-shadow: var(--mb-shadow-lg);
   transition: transform var(--mb-transition-normal);
@@ -373,11 +377,12 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--mb-space-sm);
-  padding: var(--mb-space-sm) var(--mb-space-md);
+  gap: var(--mb-space-md);
+  padding: var(--mb-space-md);
   background: var(--mb-bg-secondary);
   border-top: 1px solid var(--mb-border);
   flex-shrink: 0;
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.2);
 }
 
 /* ─── Buttons ────────────────────────────────────────────────────────────── */

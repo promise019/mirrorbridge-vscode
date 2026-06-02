@@ -11,6 +11,7 @@ import * as crypto from 'crypto';
 import type { WebViewMessage, ExtensionMessage } from '@mirrorbridge/device-protocol';
 import { isWebViewMessage } from '@mirrorbridge/device-protocol';
 import type { ExecutionGateway } from '@mirrorbridge/execution-gateway';
+import type { ControlPlane } from '@mirrorbridge/control-plane';
 import type { SessionManager } from './session-manager';
 import type { BridgeManager } from './bridge-manager';
 
@@ -18,6 +19,7 @@ export class WebViewBridge {
   private readonly panel: vscode.WebviewPanel;
   private readonly disposables: vscode.Disposable[] = [];
   private readonly gateway: ExecutionGateway;
+  private readonly controlPlane: ControlPlane;
   private readonly sessionManager: SessionManager;
   private readonly bridgeManager: BridgeManager;
 
@@ -25,11 +27,13 @@ export class WebViewBridge {
     panel: vscode.WebviewPanel,
     context: vscode.ExtensionContext,
     gateway: ExecutionGateway,
+    controlPlane: ControlPlane,
     sessionManager: SessionManager,
     bridgeManager: BridgeManager,
   ) {
     this.panel = panel;
     this.gateway = gateway;
+    this.controlPlane = controlPlane;
     this.sessionManager = sessionManager;
     this.bridgeManager = bridgeManager;
 
@@ -42,6 +46,15 @@ export class WebViewBridge {
         (message: unknown) => this.handleMessage(message),
       ),
     );
+
+    // Listen for session events from ControlPlane
+    this.controlPlane.addEventListener((event) => {
+      this.postMessage({
+        type: 'SESSION_STATE_CHANGED',
+        session: event.session,
+        error: event.error,
+      });
+    });
   }
 
   // ── Post Message to WebView ───────────────────────────────────────────
@@ -190,11 +203,11 @@ export class WebViewBridge {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="
       default-src 'none';
-      script-src 'nonce-${nonce}';
-      style-src 'nonce-${nonce}' ${webview.cspSource};
-      img-src ${webview.cspSource} data:;
+      script-src 'nonce-${nonce}' ${webview.cspSource};
+      style-src 'nonce-${nonce}' 'unsafe-inline' ${webview.cspSource};
+      img-src ${webview.cspSource} data: blob:;
       font-src ${webview.cspSource};
-      connect-src ws://127.0.0.1:* wss://127.0.0.1:*;
+      connect-src * ws: wss:;
     ">
     <title>MirrorBridge</title>
     <link rel="stylesheet" nonce="${nonce}" href="${styleUri}">

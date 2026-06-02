@@ -71,7 +71,7 @@ async fn main() -> anyhow::Result<()> {
     });
 
     // Main stdin read loop (blocking read on separate thread)
-    let stdin_tx = tx.clone();
+    let _stdin_tx = tx.clone();
     let dispatcher_clone = dispatcher.clone();
 
     let stdin_handle = tokio::task::spawn_blocking(move || {
@@ -80,31 +80,19 @@ async fn main() -> anyhow::Result<()> {
             match line {
                 Ok(line) if line.trim().is_empty() => continue,
                 Ok(line) => {
-                    let tx = stdin_tx.clone();
                     let dispatcher = dispatcher_clone.clone();
 
                     // Parse and dispatch in async context
                     tokio::runtime::Handle::current().spawn(async move {
                         let response = match serde_json::from_str::<JsonRpcRequest>(&line) {
                             Ok(request) => dispatcher.dispatch(request).await,
-                            Err(e) => JsonRpcResponse::error(
-                                0,
-                                -32700,
-                                format!("Parse error: {}", e),
-                            ),
+                            Err(e) => JsonRpcResponse::error(0, -32700, format!("Parse error: {}", e)),
                         };
 
-                        let json = serde_json::to_string(&response)
-                            .unwrap_or_else(|e| {
-                                format!(
-                                    r#"{{"jsonrpc":"2.0","id":0,"error":{{"code":-32603,"message":"Serialization error: {}"}}}}"#,
-                                    e
-                                )
-                            });
-
-                        if let Err(e) = tx.send(json).await {
-                            error!(error = %e, "Failed to send response");
-                        }
+                        let json = serde_json::to_string(&response).unwrap();
+                        let mut stdout = io::stdout().lock();
+                        let _ = writeln!(stdout, "{}", json);
+                        let _ = stdout.flush();
                     });
                 }
                 Err(e) => {

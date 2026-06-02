@@ -11,7 +11,8 @@ use tokio::process::Command;
 use tokio::time::timeout;
 use tracing::{info, instrument};
 
-const ADB_TIMEOUT_SECS: u64 = 10;
+const ADB_TIMEOUT_SECS: u64 = 15;
+const ADB_PROP_TIMEOUT_SECS: u64 = 3;
 
 // ─── Device Info ────────────────────────────────────────────────────────────
 
@@ -30,6 +31,7 @@ pub struct DeviceInfo {
 
 // ─── Device Manager ─────────────────────────────────────────────────────────
 
+#[derive(Clone)]
 pub struct DeviceManager {
     adb_path: String,
 }
@@ -45,7 +47,7 @@ impl DeviceManager {
     #[instrument(skip(self))]
     pub async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>> {
         let output = self.run_adb(&["devices", "-l"]).await?;
-        let mut devices = Vec::new();
+        let mut tasks = Vec::new();
 
         for line in output.lines().skip(1) {
             let line = line.trim();
@@ -62,50 +64,60 @@ impl DeviceManager {
             let state = parts[1].to_string();
 
             if state != "device" {
-                devices.push(DeviceInfo {
-                    id: serial,
-                    model: "Unknown".to_string(),
-                    manufacturer: "Unknown".to_string(),
-                    api_level: 0,
-                    screen_width: 0,
-                    screen_height: 0,
-                    density: 0,
-                    connection_type: "unknown".to_string(),
-                    state,
-                });
                 continue;
             }
 
-            // Extract model from the line
-            let model = parts
+            // Extract model from the line as fallback
+            let fallback_model = parts
                 .iter()
                 .find(|p| p.starts_with("model:"))
                 .map(|p| p.strip_prefix("model:").unwrap_or("Unknown"))
                 .unwrap_or("Unknown")
                 .to_string();
 
-            // Get detailed device info
-            let info = self.get_device_info(&serial).await.unwrap_or(DeviceInfo {
-                id: serial.clone(),
-                model,
-                manufacturer: "Unknown".to_string(),
-                api_level: 0,
-                screen_width: 0,
-                screen_height: 0,
-                density: 0,
-                connection_type: if serial.contains(':') {
-                    "wifi".to_string()
-                } else {
-                    "usb".to_string()
-                },
-                state: "online".to_string(),
-            });
+            let self_clone = self.clone();
+            tasks.push(tokio::spawn(async move {
+                self_clone.get_device_info(&serial).await.unwrap_or(DeviceInfo {
+                    id: serial.clone(),
+                    model: fallback_model,
+                    manufacturer: "Unknown".to_string(),
+                    api_level: 0,
+                    screen_width: 0,
+                    screen_height: 0,
+                    density: 0,
+                    connection_type: if serial.contains(':') {
+                        "wifi".to_string()
+                    } else {
+                        "usb".to_string()
+                    },
+                    state: "online".to_string(),
+                })
+            }));
+        }
 
-            devices.push(info);
+        let mut devices = Vec::new();
+        for task in tasks {
+            if let Ok(info) = task.await {
+                devices.push(info);
+            }
         }
 
         info!(count = devices.len(), "Devices listed");
         Ok(devices)
+    }
+
+    /// Fast count of connected devices
+    pub async fn get_device_count(&self) -> anyhow::Result<usize> {
+        let output = self.run_adb(&["devices"]).await?;
+        let count = output
+            .lines()
+            .skip(1)
+            .filter(|l| {
+                let l = l.trim();
+                !l.is_empty() && !l.starts_with('*') && l.contains("device")
+            })
+            .count();
+        Ok(count)
     }
 
     /// Get detailed device info
@@ -249,7 +261,7 @@ impl DeviceManager {
 
     async fn get_prop(&self, device_id: &str, prop: &str) -> anyhow::Result<String> {
         let output = self
-            .run_adb_device(device_id, &["shell", "getprop", prop])
+            .run_adb_device_with_timeout(device_id, &["shell", "getprop", prop], ADB_PROP_TIMEOUT_SECS)
             .await?;
         Ok(output.trim().to_string())
     }
@@ -288,7 +300,16 @@ impl DeviceManager {
     }
 
     async fn run_adb(&self, args: &[&str]) -> anyhow::Result<String> {
-        let result = timeout(Duration::from_secs(ADB_TIMEOUT_SECS), async {
+        let data = self.run_adb_raw(args).await?;
+        Ok(String::from_utf8_lossy(&data).to_string())
+    }
+
+    pub async fn run_adb_raw(&self, args: &[&str]) -> anyhow::Result<Vec<u8>> {
+        self.run_adb_raw_with_timeout(args, ADB_TIMEOUT_SECS).await
+    }
+
+    pub async fn run_adb_raw_with_timeout(&self, args: &[&str], timeout_secs: u64) -> anyhow::Result<Vec<u8>> {
+        let result = timeout(Duration::from_secs(timeout_secs), async {
             let output = Command::new(&self.adb_path)
                 .args(args)
                 .output()
@@ -299,7 +320,7 @@ impl DeviceManager {
                 return Err(anyhow::anyhow!("ADB command failed: {}", stderr));
             }
 
-            Ok(String::from_utf8_lossy(&output.stdout).to_string())
+            Ok(output.stdout)
         })
         .await;
 
@@ -307,14 +328,27 @@ impl DeviceManager {
             Ok(r) => r,
             Err(_) => Err(anyhow::anyhow!(
                 "ADB command timed out after {}s",
-                ADB_TIMEOUT_SECS
+                timeout_secs
             )),
         }
     }
 
-    async fn run_adb_device(&self, device_id: &str, args: &[&str]) -> anyhow::Result<String> {
+    pub async fn run_adb_device_raw(&self, device_id: &str, args: &[&str]) -> anyhow::Result<Vec<u8>> {
+        self.run_adb_device_raw_with_timeout(device_id, args, ADB_TIMEOUT_SECS).await
+    }
+
+    pub async fn run_adb_device_raw_with_timeout(&self, device_id: &str, args: &[&str], timeout_secs: u64) -> anyhow::Result<Vec<u8>> {
         let mut full_args = vec!["-s", device_id];
         full_args.extend_from_slice(args);
-        self.run_adb(&full_args).await
+        self.run_adb_raw_with_timeout(&full_args, timeout_secs).await
+    }
+
+    pub async fn run_adb_device(&self, device_id: &str, args: &[&str]) -> anyhow::Result<String> {
+        self.run_adb_device_with_timeout(device_id, args, ADB_TIMEOUT_SECS).await
+    }
+
+    pub async fn run_adb_device_with_timeout(&self, device_id: &str, args: &[&str], timeout_secs: u64) -> anyhow::Result<String> {
+        let data = self.run_adb_device_raw_with_timeout(device_id, args, timeout_secs).await?;
+        Ok(String::from_utf8_lossy(&data).to_string())
     }
 }

@@ -32,7 +32,17 @@ struct ServerState {
 pub struct WebSocketStreamServer {
     state: Arc<RwLock<ServerState>>,
     tx: broadcast::Sender<Vec<u8>>,
-    shutdown_tx: Option<tokio::sync::oneshot::Sender<()>>,
+    shutdown_tx: Arc<RwLock<Option<tokio::sync::oneshot::Sender<()>>>>,
+}
+
+impl Clone for WebSocketStreamServer {
+    fn clone(&self) -> Self {
+        Self {
+            state: self.state.clone(),
+            tx: self.tx.clone(),
+            shutdown_tx: self.shutdown_tx.clone(),
+        }
+    }
 }
 
 impl WebSocketStreamServer {
@@ -140,7 +150,7 @@ impl WebSocketStreamServer {
         Ok(Self {
             state,
             tx,
-            shutdown_tx: Some(shutdown_tx),
+            shutdown_tx: Arc::new(RwLock::new(Some(shutdown_tx))),
         })
     }
 
@@ -152,7 +162,8 @@ impl WebSocketStreamServer {
     /// Get the WebSocket URL for clients
     pub async fn url(&self) -> String {
         let addr = self.addr().await;
-        format!("ws://127.0.0.1:{}", addr.port())
+        // USE localhost instead of 127.0.0.1 for WebView compatibility
+        format!("ws://localhost:{}", addr.port())
     }
 
     /// Broadcast H.264 data to all connected clients
@@ -167,12 +178,18 @@ impl WebSocketStreamServer {
         self.state.read().await.client_count
     }
 
+    /// Check if the server is active
+    pub async fn is_active(&self) -> bool {
+        self.state.read().await.active
+    }
+
     /// Shutdown the server
-    pub async fn shutdown(&mut self) {
+    pub async fn shutdown(&self) {
         let mut state = self.state.write().await;
         state.active = false;
 
-        if let Some(tx) = self.shutdown_tx.take() {
+        let mut shutdown_tx = self.shutdown_tx.write().await;
+        if let Some(tx) = shutdown_tx.take() {
             let _ = tx.send(());
         }
 

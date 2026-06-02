@@ -6,7 +6,7 @@
   "publisher": "mirrorbridge",
   "license": "MIT",
   "engines": {
-    "vscode": "^1.95.0"
+    "vscode": "^1.90.0"
   },
   "categories": [
     "Other",
@@ -21,40 +21,40 @@
     "screen"
   ],
   "activationEvents": [
-    "onCommand:mirrorbridge.openPanel"
+    "onView:mirrorbridge.devicePanel"
   ],
   "main": "./out/extension.js",
   "contributes": {
     "commands": [
       {
         "command": "mirrorbridge.openPanel",
-        "title": "MirrorBridge: Open Device Panel",
+        "title": "Open Device Panel",
         "category": "MirrorBridge"
       },
       {
         "command": "mirrorbridge.refreshDevices",
-        "title": "MirrorBridge: Refresh Device List",
+        "title": "Refresh Device List",
         "category": "MirrorBridge"
       },
       {
         "command": "mirrorbridge.emergencyStop",
-        "title": "MirrorBridge: Emergency Stop (Kill All Sessions)",
+        "title": "Emergency Stop (Kill All Sessions)",
         "category": "MirrorBridge",
         "icon": "$(stop)"
       },
       {
         "command": "mirrorbridge.startSession",
-        "title": "MirrorBridge: Start Streaming Session",
+        "title": "Start Streaming Session",
         "category": "MirrorBridge"
       },
       {
         "command": "mirrorbridge.stopSession",
-        "title": "MirrorBridge: Stop Streaming Session",
+        "title": "Stop Streaming Session",
         "category": "MirrorBridge"
       },
       {
         "command": "mirrorbridge.toggleControl",
-        "title": "MirrorBridge: Toggle Device Control",
+        "title": "Toggle Device Control",
         "category": "MirrorBridge"
       }
     ],
@@ -101,13 +101,14 @@
     "publish:ovsx": "ovsx publish --no-dependencies"
   },
   "dependencies": {
-    "@mirrorbridge/types": "*",
+    "@mirrorbridge/control-plane": "*",
     "@mirrorbridge/device-protocol": "*",
     "@mirrorbridge/execution-gateway": "*",
-    "@mirrorbridge/control-plane": "*",
-    "@mirrorbridge/schema": "*"
+    "@mirrorbridge/schema": "*",
+    "@mirrorbridge/types": "*"
   },
   "devDependencies": {
+    "@types/node": "^25.7.0",
     "@types/vscode": "^1.95.0",
     "@vscode/test-electron": "^2.4.0",
     "esbuild": "^0.24.0",
